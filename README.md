@@ -71,6 +71,9 @@ Your cookie ID works like a password, so don't commit it.
 - **Rejected requests get an empty `200`**, not an error status: a wrong
   `Origin`, an unknown cookie ID or invalid fields all look alike. Calls that
   expect an answer raise `RejectedError` then.
+- **Some answers end with the HTTP status code** right after the JSON, such as
+  `{"change":"failed","error":"-1","time":61346}200` from `change_name.php`.
+  The client ignores a trailing number like that.
 - **Vote batches always answer with an empty body**, counted or not. Check
   `vote_status()` afterwards.
 - **Vote life** starts at 10, is capped at 60 and recovers by 1 at every :00

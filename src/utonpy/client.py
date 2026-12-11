@@ -15,6 +15,18 @@ from .models import (Analytics, Game, LeaderboardOrder, OnlineUsers, SiteAnalyti
 DEFAULT_USER_AGENT = f"utonpy/{__version__}"
 
 
+def _parse_json(text: str):
+    """Parses an answer body. Some endpoints (such as ``change_name.php``) print
+    their HTTP status code right after the JSON, as in ``{"change":"failed"}200``;
+    that trailing number is ignored. Anything else after the JSON is an error."""
+    text = text.strip()
+    data, end = json.JSONDecoder().raw_decode(text)
+    rest = text[end:].strip()
+    if rest and not rest.isdigit():
+        raise ValueError(f"unexpected data after the JSON: {rest[:40]!r}")
+    return data
+
+
 class Client:
     """One player on one IdleVote server.
 
@@ -87,7 +99,7 @@ class Client:
         if not response.content.strip():
             raise RejectedError(f"POST {path} was not accepted (empty response)")
         try:
-            return response.json()
+            return _parse_json(response.text)
         except ValueError as e:
             raise RejectedError(f"POST {path} returned something other than JSON") from e
 

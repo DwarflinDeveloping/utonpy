@@ -5,7 +5,7 @@ from unittest import mock
 
 import requests
 
-from utonpy import DEFAULT_USER_AGENT, Client, RejectedError, Vote, __version__
+from utonpy import DEFAULT_USER_AGENT, ChangeFailed, Client, RejectedError, Vote, __version__
 
 
 def fake_response(body: bytes = b"", cookies: dict | None = None) -> requests.Response:
@@ -87,6 +87,28 @@ class Requests(unittest.TestCase):
         self.session.post.return_value = fake_response(b"")
         with self.assertRaises(RejectedError):
             self.client.heartbeat()
+
+    def test_trailing_status_code_is_ignored(self):
+        # The live server prints its status code after some answers, e.g. change_name.php.
+        self.session.post.return_value = fake_response(b'{"change":"failed","error":"-1","time":61346}200')
+        with self.assertRaises(ChangeFailed) as cm:
+            self.client.change_name("New Name")
+        self.assertEqual((cm.exception.code, cm.exception.wait_seconds), (-1, 61346))
+        self.session.post.return_value = fake_response(b'{"name":"Bob"}200\n')
+        self.assertEqual(self.client.name(), "Bob")
+
+    def test_other_trailing_data_is_rejected(self):
+        for body in [b'{"name":"Bob"}<br>', b'{"name":"Bob"}{"x":1}', b'<html>error</html>', b'{"name":']:
+            with self.subTest(body=body):
+                self.session.post.return_value = fake_response(body)
+                with self.assertRaises(RejectedError):
+                    self.client.name()
+
+    def test_change_name_success(self):
+        self.session.post.return_value = fake_response(b'{"change":"succeeded"}200')
+        self.client.change_name("New Name")
+        _, kw = self.sent()
+        self.assertEqual(kw["files"], {"nameNew": (None, "New Name")})
 
     def test_ip(self):
         self.session.post.return_value = fake_response(b'{"ip":"203.0.113.7"}')
